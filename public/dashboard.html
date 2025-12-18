@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Dashboard Inventori</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: linear-gradient(135deg, #fbc2eb, #a6c1ee);
+      min-height: 100vh;
+    }
+
+    .navbar {
+      background: rgba(255,255,255,0.95);
+      padding: 15px 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+
+    .navbar h2 { margin: 0; color: #6a5acd; }
+
+    .navbar button {
+      background: #ff6f91;
+      border: none;
+      padding: 8px 16px;
+      border-radius: 12px;
+      color: white;
+      cursor: pointer;
+    }
+
+    .container {
+      padding: 30px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      border-radius: 20px;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.15);
+    }
+
+    input {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 10px;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .btn-primary {
+      background: #6a5acd;
+      color: white;
+      border: none;
+      padding: 10px;
+      border-radius: 12px;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .btn-danger {
+      background: #ff6f91;
+      border: none;
+      padding: 5px 10px;
+      border-radius: 8px;
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+
+<div class="navbar">
+  <h2>🌸 Dashboard Inventori</h2>
+  <button onclick="logout()">Logout</button>
+</div>
+
+<div class="container">
+
+  <div class="card">
+    <h3>👋 Selamat Datang</h3>
+    <p id="welcome">Loading...</p>
+  </div>
+
+  <div class="card">
+    <h3>🔑 Ganti Password</h3>
+    <input id="oldPassword" type="password" placeholder="Password Lama">
+    <input id="newPassword" type="password" placeholder="Password Baru">
+    <button class="btn-primary" onclick="changePassword()">Simpan Password</button>
+  </div>
+
+  <div class="card">
+    <h3>📦 Tambah Barang</h3>
+    <input id="name" placeholder="Nama Barang">
+    <input id="price" type="number" placeholder="Harga">
+    <input id="stock" type="number" placeholder="Stok">
+    <button class="btn-primary" onclick="addItem()">Tambah Barang</button>
+  </div>
+
+  <div class="card" style="grid-column:1/-1;">
+    <h3>📋 Data Inventori</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>Nama</th>
+          <th>Harga</th>
+          <th>Stok</th>
+          <th>Aksi</th>
+        </tr>
+      </thead>
+      <tbody id="list"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+  document.addEventListener("DOMContentLoaded", () => {
+  
+    const token = localStorage.getItem("token");
+    if (!token) location.href = "login.html";
+  
+    const welcome = document.getElementById("welcome");
+    const list = document.getElementById("list");
+    const nameInput = document.getElementById("name");
+    const priceInput = document.getElementById("price");
+    const stockInput = document.getElementById("stock");
+  
+    let editId = null;
+  
+    /* DASHBOARD */
+    fetch("/api/dashboard", {
+      headers: { Authorization: "Bearer " + token }
+    })
+    .then(r => r.json())
+    .then(d => {
+      if (welcome) welcome.innerText = d.message;
+    });
+  
+    /* LOGOUT */
+    window.logout = function () {
+      localStorage.removeItem("token");
+      location.href = "login.html";
+    };
+  
+    /* CHANGE PASSWORD */
+    window.changePassword = function () {
+      fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token
+        },
+        body: JSON.stringify({
+          oldPassword: oldPassword.value,
+          newPassword: newPassword.value
+        })
+      })
+      .then(r => r.json())
+      .then(d => alert(d.message));
+    };
+  
+    /* LOAD ITEMS */
+    function loadItems() {
+      fetch("/api/items", {
+        headers: { Authorization: "Bearer " + token }
+      })
+      .then(r => r.json())
+      .then(data => {
+        list.innerHTML = data.map(i => `
+          <tr>
+            <td>${i.name}</td>
+            <td>Rp ${i.price}</td>
+            <td>${i.stock}</td>
+            <td style="display:flex; gap:8px;">
+              <button class="btn-primary"
+                onclick="editItem('${i._id}', '${i.name}', ${i.price}, ${i.stock})">
+                Edit
+              </button>
+              <button class="btn-danger"
+                onclick="delItem('${i._id}')">
+                Hapus
+              </button>
+            </td>
+          </tr>
+        `).join("");
+      });
+    }
+  
+    /* ADD / UPDATE ITEM */
+    window.addItem = function () {
+      const method = editId ? "PUT" : "POST";
+      const url = editId ? `/api/items/${editId}` : "/api/items";
+  
+      fetch(url, {
+        method,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + token
+        },
+        body: JSON.stringify({
+          name: nameInput.value,
+          price: priceInput.value,
+          stock: stockInput.value
+        })
+      })
+      .then(() => {
+        editId = null;
+        nameInput.value = "";
+        priceInput.value = "";
+        stockInput.value = "";
+        loadItems();
+      });
+    };
+  
+    /* EDIT ITEM */
+    window.editItem = function (id, name, price, stock) {
+      editId = id;
+      nameInput.value = name;
+      priceInput.value = price;
+      stockInput.value = stock;
+    };
+  
+    /* DELETE ITEM */
+    window.delItem = function (id) {
+      fetch("/api/items/" + id, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer " + token }
+      }).then(loadItems);
+    };
+  
+    loadItems();
+  });
+  </script>
+  
+
